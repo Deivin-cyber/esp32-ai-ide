@@ -1,0 +1,123 @@
+{
+  "profiles": [
+    {
+      "id": "esp32-s3-devkit",
+      "name": "ESP32-S3 DevKit",
+      "chip": "ESP32-S3",
+      "fqbn": "esp32:esp32:esp32s3",
+      "description": "Espressif ESP32-S3-WROOM-1 DevKitC-1 (default)",
+      "gpio": {
+        "min": 0,
+        "max": 48,
+        "reserved": [0, 3, 19, 20, 27, 28, 29, 30, 31, 32, 33, 43, 44, 45, 46],
+        "strapping": [0, 3, 45, 46],
+        "inputOnly": [34, 35, 36, 37, 38, 39],
+        "adc1": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        "adc2": [11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+        "pwmCapable": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 26, 47, 48],
+        "usb": [19, 20],
+        "jtag": [39, 40, 41, 42],
+        "wifiSensitive": [19, 20]
+      },
+      "onboard": {
+        "led": { "pin": 2, "label": "Onboard LED" },
+        "button": { "pin": 0, "label": "BOOT button" }
+      },
+      "uart": { "default": { "tx": 43, "rx": 44, "label": "UART0 via USB" } },
+      "i2c": { "default": { "sda": 8, "scl": 9, "label": "Default Wire" } },
+      "spi": { "default": { "mosi": 11, "miso": 13, "sclk": 12, "cs": 10, "label": "FSPI default" } },
+      "autoAssignPins": [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 26, 47, 48],
+      "unsupportedPeripherals": []
+    },
+    {
+      "id": "xiao-esp32s3",
+      "name": "XIAO ESP32S3",
+      "chip": "ESP32-S3",
+      "fqbn": "esp32:esp32:esp32s3",
+      "description": "Seeed Studio XIAO ESP32S3 (compact footprint)",
+      "gpio": {
+        "min": 0,
+        "max": 48,
+        "reserved": [43, 44],
+        "strapping": [0, 46],
+        "inputOnly": [],
+        "adc1": [1, 2, 3, 4, 5, 6],
+        "adc2": [7, 8, 9, 10],
+        "pwmCapable": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 21],
+        "usb": [19, 20],
+        "jtag": [39, 40, 41, 42],
+        "wifiSensitive": [19, 20]
+      },
+      "onboard": {
+        "led": { "pin": 21, "label": "User LED" }
+      },
+      "pinAliases": {
+        "D0": 1, "D1": 2, "D2": 3, "D3": 4, "D4": 5, "D5": 6,
+        "D6": 43, "D7": 44, "D8": 7, "D9": 8, "D10": 9
+      },
+      "availablePins": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 21],
+      "uart": { "default": { "tx": 43, "rx": 44, "label": "USB serial" } },
+      "i2c": { "default": { "sda": 8, "scl": 9, "label": "D8/D9" } },
+      "spi": { "default": { "mosi": 9, "miso": 8, "sclk": 7, "cs": 4, "label": "SPI on D pins" } },
+      "autoAssignPins": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 21],
+      "unsupportedPeripherals": []
+    },
+    {
+      "id": "esp32-wroom",
+      "name": "ESP32-WROOM DevKit",
+      "chip": "ESP32",
+      "fqbn": "esp32:esp32:esp32",
+      "description": "Classic ESP32-WROOM-32 DevKit (dual-core)",
+      "gpio": {
+        "min": 0,
+        "max": 39,
+        "reserved": [6, 7, 8, 9, 10, 11],
+        "strapping": [0, 2, 5, 12, 15],
+        "inputOnly": [34, 35, 36, 37, 38, 39],
+        "adc1": [32, 33, 34, 35, 36, 37, 38, 39],
+        "adc2": [0, 2, 4, 12, 13, 14, 15, 25, 26, 27],
+        "pwmCapable": [0, 2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33],
+        "usb": [],
+        "jtag": [],
+        "wifiSensitive": [0, 2, 4, 12, 13, 14, 15, 25, 26, 27]
+      },
+      "onboard": {
+        "led": { "pin": 2, "label": "Onboard LED" }
+      },
+      "uart": { "default": { "tx": 1, "rx": 3, "label": "UART0" } },
+      "i2c": { "default": { "sda": 21, "scl": 22, "label": "Default Wire" } },
+      "spi": { "default": { "mosi": 23, "miso": 19, "sclk": 18, "cs": 5, "label": "VSPI default" } },
+      "autoAssignPins": [4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33],
+      "unsupportedPeripherals": [],
+      "adc2WifiConflict": true
+    },
+    {
+      "id": "custom",
+      "name": "Generic Custom Board",
+      "chip": "ESP32-S3",
+      "fqbn": "esp32:esp32:esp32s3",
+      "description": "Minimal constraints — verify pinout manually",
+      "gpio": {
+        "min": 0,
+        "max": 48,
+        "reserved": [],
+        "strapping": [0, 3, 45, 46],
+        "inputOnly": [],
+        "adc1": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        "adc2": [11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+        "pwmCapable": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 47, 48],
+        "usb": [19, 20],
+        "jtag": [39, 40, 41, 42],
+        "wifiSensitive": []
+      },
+      "onboard": {},
+      "uart": { "default": { "tx": 43, "rx": 44 } },
+      "i2c": { "default": { "sda": 8, "scl": 9 } },
+      "spi": { "default": { "mosi": 11, "miso": 13, "sclk": 12, "cs": 10 } },
+      "autoAssignPins": [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 26, 47, 48],
+      "unsupportedPeripherals": [],
+      "relaxedValidation": true
+    }
+  ],
+  "defaultProfileId": "esp32-s3-devkit"
+}

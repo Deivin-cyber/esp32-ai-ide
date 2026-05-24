@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Mail, Lock, Eye, EyeOff, Github, Cpu, ArrowRight } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, User, Cpu, ArrowRight } from 'lucide-react';
 
 const Login = ({ onLogin }) => {
   const [showPassword, setShowPassword] = useState(false);
@@ -162,7 +162,7 @@ const Login = ({ onLogin }) => {
             {/* Social Buttons */}
             <div className="grid grid-cols-3 gap-3">
               <button className="flex justify-center items-center py-2.5 bg-slate-800/50 border border-slate-700/50 rounded-xl hover:bg-slate-700/50 hover:border-slate-600 transition-all text-slate-300 hover:text-white">
-                <Github size={20} />
+                <User size={20} />
               </button>
               <button className="flex justify-center items-center py-2.5 bg-slate-800/50 border border-slate-700/50 rounded-xl hover:bg-slate-700/50 hover:border-slate-600 transition-all text-slate-300 hover:text-white">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">

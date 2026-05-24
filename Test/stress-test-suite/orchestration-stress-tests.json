@@ -1,0 +1,410 @@
+{
+  "meta": {
+    "suite": "ESP32 AI Orchestration Stress-Test Benchmark",
+    "version": "1.0.0",
+    "created": "2026-05-24",
+    "totalTests": 85,
+    "categories": 16,
+    "purpose": "Validate orchestration correctness, pipeline integrity, symbol consistency, hardware safety, and deterministic validation across the entire platform"
+  },
+  "categories": {
+    "basic_sensor_projects": {
+      "description": "Simple single-sensor, single-actuator prompts to validate baseline orchestration",
+      "tests": [
+        {
+          "id": "BSP-001",
+          "prompt": "turn on LED when motion is detected",
+          "expectedModules": ["PIR", "LED"],
+          "expectedConditions": [{ "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }],
+          "expectedGPIO": { "PIR": { "pin": 13, "mode": "input" }, "LED": { "pin": 2, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["PIR_PIN", "LED_PIN", "motionState", "val"]
+        },
+        {
+          "id": "BSP-002",
+          "prompt": "read gas sensor value and print to serial",
+          "expectedModules": ["MQ2"],
+          "expectedConditions": [],
+          "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "gasValue"]
+        },
+        {
+          "id": "BSP-003",
+          "prompt": "activate buzzer when gas level exceeds 400",
+          "expectedModules": ["MQ2", "Buzzer"],
+          "expectedConditions": [{ "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" }],
+          "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "Buzzer": { "pin": 26, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "BUZZER_PIN", "gasValue"]
+        },
+        {
+          "id": "BSP-004",
+          "prompt": "read temperature and humidity from DHT11 sensor",
+          "expectedModules": ["DHT11"],
+          "expectedConditions": [],
+          "expectedGPIO": { "DHT11": { "pin": 4, "mode": "input" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["DHTPIN", "DHTTYPE", "dht", "h", "t"]
+        },
+        {
+          "id": "BSP-005",
+          "prompt": "turn on relay when motion detected",
+          "expectedModules": ["PIR", "Relay"],
+          "expectedConditions": [{ "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }],
+          "expectedGPIO": { "PIR": { "pin": 13, "mode": "input" }, "Relay": { "pin": 21, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["PIR_PIN", "RELAY_PIN", "motionState"]
+        }
+      ]
+    },
+    "compound_conditions": {
+      "description": "Multi-condition logic with AND/OR operators testing compound condition graph building",
+      "tests": [
+        {
+          "id": "CC-001",
+          "prompt": "if gas detected and motion detected activate buzzer",
+          "expectedModules": ["MQ2", "PIR", "Buzzer"],
+          "expectedConditions": [
+            { "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" },
+            { "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }
+          ],
+          "expectedCompoundConditions": [{ "id": "alertCondition", "expression": "gasAlarm && motionDetected", "operator": "AND" }],
+          "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "PIR": { "pin": 13, "mode": "input" }, "Buzzer": { "pin": 26, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "PIR_PIN", "BUZZER_PIN", "gasValue", "motionState", "gasAlarm", "motionDetected", "alertCondition"]
+        },
+        {
+          "id": "CC-002",
+          "prompt": "if humidity > 80 and temperature > 35 activate relay",
+          "expectedModules": ["DHT11", "Relay"],
+          "expectedConditions": [
+            { "id": "highHumidity", "expression": "h > 80", "sensor": "DHT11" },
+            { "id": "highTemp", "expression": "t > 35", "sensor": "DHT11" }
+          ],
+          "expectedCompoundConditions": [{ "id": "heatAlert", "expression": "highHumidity && highTemp", "operator": "AND" }],
+          "expectedGPIO": { "DHT11": { "pin": 4, "mode": "input" }, "Relay": { "pin": 21, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["DHTPIN", "RELAY_PIN", "h", "t", "highHumidity", "highTemp", "heatAlert"]
+        },
+        {
+          "id": "CC-003",
+          "prompt": "if gas detected or motion detected turn on LED and buzzer",
+          "expectedModules": ["MQ2", "PIR", "LED", "Buzzer"],
+          "expectedConditions": [
+            { "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" },
+            { "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }
+          ],
+          "expectedCompoundConditions": [{ "id": "anyAlert", "expression": "gasAlarm || motionDetected", "operator": "OR" }],
+          "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "PIR": { "pin": 13, "mode": "input" }, "LED": { "pin": 2, "mode": "output" }, "Buzzer": { "pin": 26, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "PIR_PIN", "LED_PIN", "BUZZER_PIN", "gasValue", "motionState"]
+        },
+        {
+          "id": "CC-004",
+          "prompt": "if temperature below 10 or humidity above 90 activate relay and buzzer",
+          "expectedModules": ["DHT11", "Relay", "Buzzer"],
+          "expectedConditions": [
+            { "id": "coldAlert", "expression": "t < 10", "sensor": "DHT11" },
+            { "id": "wetAlert", "expression": "h > 90", "sensor": "DHT11" }
+          ],
+          "expectedCompoundConditions": [{ "id": "envAlert", "expression": "coldAlert || wetAlert", "operator": "OR" }],
+          "expectedGPIO": { "DHT11": { "pin": 4, "mode": "input" }, "Relay": { "pin": 21, "mode": "output" }, "Buzzer": { "pin": 26, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["DHTPIN", "RELAY_PIN", "BUZZER_PIN", "h", "t"]
+        },
+        {
+          "id": "CC-005",
+          "prompt": "if gas > 400 and motion detected and temperature > 30 sound buzzer and activate relay",
+          "expectedModules": ["MQ2", "PIR", "DHT11", "Buzzer", "Relay"],
+          "expectedConditions": [
+            { "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" },
+            { "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" },
+            { "id": "highTemp", "expression": "t > 30", "sensor": "DHT11" }
+          ],
+          "expectedCompoundConditions": [{ "id": "tripleAlert", "expression": "gasAlarm && motionDetected && highTemp", "operator": "AND" }],
+          "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "PIR": { "pin": 13, "mode": "input" }, "DHT11": { "pin": 4, "mode": "input" }, "Buzzer": { "pin": 26, "mode": "output" }, "Relay": { "pin": 21, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "PIR_PIN", "DHTPIN", "BUZZER_PIN", "RELAY_PIN", "gasValue", "motionState", "t"]
+        }
+      ]
+    },
+    "timing_orchestration_logic": {
+      "description": "Timing-specific stress cases testing non-blocking scheduler, blink intervals, duration auto-off, and concurrent timers",
+      "tests": [
+        {
+          "id": "TOL-001",
+          "prompt": "blink led every 50ms",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 2, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["50ms blink may cause visible flicker"] },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["LED_PIN"],
+          "timingConfig": { "type": "blink", "intervalMs": 50 },
+          "stressNotes": "50ms is at minimum recommended threshold per best practices"
+        },
+        {
+          "id": "TOL-002",
+          "prompt": "buzzer every 100ms while motion detected",
+          "expectedModules": ["PIR", "Buzzer"],
+          "expectedConditions": [{ "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }],
+          "expectedGPIO": { "PIR": { "pin": 13, "mode": "input" }, "Buzzer": { "pin": 26, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["PIR_PIN", "BUZZER_PIN", "motionState"],
+          "timingConfig": { "type": "repeat", "intervalMs": 100, "conditional": true }
+        },
+        {
+          "id": "TOL-003",
+          "prompt": "relay after 5 second delay",
+          "expectedModules": ["Relay"],
+          "expectedConditions": [],
+          "expectedGPIO": { "Relay": { "pin": 21, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["RELAY_PIN"],
+          "timingConfig": { "type": "oneshot", "delayMs": 5000 }
+        },
+        {
+          "id": "TOL-004",
+          "prompt": "blink LED every 500ms and buzzer every 200ms simultaneously",
+          "expectedModules": ["LED", "Buzzer"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 2, "mode": "output" }, "Buzzer": { "pin": 26, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["LED_PIN", "BUZZER_PIN"],
+          "timingConfig": { "type": "concurrent", "timers": [{ "target": "LED", "intervalMs": 500 }, { "target": "Buzzer", "intervalMs": 200 }] },
+          "stressNotes": "Tests concurrent non-blocking timer independence"
+        },
+        {
+          "id": "TOL-005",
+          "prompt": "activate buzzer for 3 seconds when gas detected",
+          "expectedModules": ["MQ2", "Buzzer"],
+          "expectedConditions": [{ "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" }],
+          "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "Buzzer": { "pin": 26, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "BUZZER_PIN", "gasValue"],
+          "timingConfig": { "type": "duration", "durationMs": 3000, "autoOff": true }
+        },
+        {
+          "id": "TOL-006",
+          "prompt": "debounce button input, activate LED with 5 second cooldown before next trigger",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 2, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["LED_PIN"],
+          "timingConfig": { "type": "debounce_cooldown", "debounceMs": 50, "cooldownMs": 5000 },
+          "stressNotes": "Tests debounce + cooldown state machine combination"
+        },
+        {
+          "id": "TOL-007",
+          "prompt": "pulse buzzer 5 times then activate relay for 10 seconds",
+          "expectedModules": ["Buzzer", "Relay"],
+          "expectedConditions": [],
+          "expectedGPIO": { "Buzzer": { "pin": 26, "mode": "output" }, "Relay": { "pin": 21, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["BUZZER_PIN", "RELAY_PIN"],
+          "timingConfig": { "type": "sequence", "steps": [{ "action": "buzzer_pulse", "onMs": 100, "offMs": 100, "repeat": 5 }, { "action": "relay_on", "durationMs": 10000 }] }
+        },
+        {
+          "id": "TOL-008",
+          "prompt": "blink LED every 1ms",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 2, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["1ms blink interval is below recommended minimum of 50ms"] },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["LED_PIN"],
+          "timingConfig": { "type": "blink", "intervalMs": 1 },
+          "stressNotes": "Edge case: sub-minimum timing, should warn but not block"
+        }
+      ]
+    },
+    "gpio_conflicts": {
+      "description": "Tests for GPIO collision detection, reserved pin usage, input-only violations, and duplicate assignments",
+      "tests": [
+        {
+          "id": "GPIO-001",
+          "prompt": "use LED on GPIO 6 with ESP32-WROOM",
+          "board": "esp32-wroom",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 6, "mode": "output" } },
+          "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["reserved_pin: GPIO6 is reserved on ESP32-WROOM DevKit"] },
+          "expectedCompile": "blocked",
+          "expectedFlash": "blocked",
+          "expectedSymbols": ["LED_PIN"],
+          "stressNotes": "GPIO6 is SPI flash on WROOM — must be fatal"
+        },
+        {
+          "id": "GPIO-002",
+          "prompt": "connect buzzer to GPIO 34 on ESP32-WROOM",
+          "board": "esp32-wroom",
+          "expectedModules": ["Buzzer"],
+          "expectedConditions": [],
+          "expectedGPIO": { "Buzzer": { "pin": 34, "mode": "output" } },
+          "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["mode_violation: GPIO34 cannot be used as output on ESP32-WROOM DevKit"] },
+          "expectedCompile": "blocked",
+          "expectedFlash": "blocked",
+          "expectedSymbols": ["BUZZER_PIN"],
+          "stressNotes": "GPIO34 is input-only on classic ESP32"
+        },
+        {
+          "id": "GPIO-003",
+          "prompt": "connect LED to GPIO 13 and PIR to GPIO 13",
+          "expectedModules": ["LED", "PIR"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 13, "mode": "output" }, "PIR": { "pin": 13, "mode": "input" } },
+          "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["duplicate_assignment: GPIO13 is already assigned to LED"] },
+          "expectedCompile": "blocked",
+          "expectedFlash": "blocked",
+          "expectedSymbols": ["LED_PIN", "PIR_PIN"],
+          "stressNotes": "Same pin for two components — must produce duplicate_assignment conflict"
+        },
+        {
+          "id": "GPIO-004",
+          "prompt": "use GPIO 19 for LED on ESP32-S3",
+          "board": "esp32-s3-devkit",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 19, "mode": "output" } },
+          "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["usb_pin_collision: GPIO19 is used by USB on ESP32-S3 DevKit"] },
+          "expectedCompile": "blocked",
+          "expectedFlash": "blocked",
+          "expectedSymbols": ["LED_PIN"],
+          "stressNotes": "GPIO19 is USB D- on S3 — reserved"
+        },
+        {
+          "id": "GPIO-005",
+          "prompt": "connect MQ2 sensor on GPIO 50",
+          "board": "esp32-s3-devkit",
+          "expectedModules": ["MQ2"],
+          "expectedConditions": [],
+          "expectedGPIO": { "MQ2": { "pin": 50, "mode": "input" } },
+          "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["invalid_board_pin: GPIO50 is outside valid range for ESP32-S3 DevKit (0-48)"] },
+          "expectedCompile": "blocked",
+          "expectedFlash": "blocked",
+          "expectedSymbols": ["MQ2_PIN"],
+          "stressNotes": "Pin exceeds maximum GPIO range for ESP32-S3"
+        },
+        {
+          "id": "GPIO-006",
+          "prompt": "use ADC2 GPIO 12 for gas sensor with WiFi enabled on ESP32-WROOM",
+          "board": "esp32-wroom",
+          "expectedModules": ["MQ2"],
+          "expectedConditions": [],
+          "expectedGPIO": { "MQ2": { "pin": 12, "mode": "input" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["adc2_wifi_conflict: GPIO12 is ADC2 — reading may fail when WiFi is active on ESP32"] },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "gasValue"],
+          "stressNotes": "ADC2 + WiFi conflict on classic ESP32 — must warn"
+        }
+      ]
+    },
+    "board_profile_specific": {
+      "description": "Board-specific tests across ESP32-S3, ESP32-WROOM, and XIAO ESP32S3",
+      "tests": [
+        {
+          "id": "BPS-001",
+          "prompt": "blink onboard LED on XIAO ESP32S3",
+          "board": "xiao-esp32s3",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 21, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0 },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["LED_PIN"],
+          "stressNotes": "XIAO onboard LED is GPIO21, not GPIO2"
+        },
+        {
+          "id": "BPS-002",
+          "prompt": "connect 12 sensors and actuators on XIAO ESP32S3",
+          "board": "xiao-esp32s3",
+          "expectedModules": ["MQ2", "PIR", "DHT11", "LED", "Buzzer", "Relay"],
+          "expectedConditions": [],
+          "expectedGPIO": {},
+          "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["no_available_pins: XIAO only has 11 usable pins"] },
+          "expectedCompile": "blocked",
+          "expectedFlash": "blocked",
+          "expectedSymbols": [],
+          "stressNotes": "XIAO has only 11 available pins — pin exhaustion test"
+        },
+        {
+          "id": "BPS-003",
+          "prompt": "read gas sensor on ESP32-WROOM with WiFi connection",
+          "board": "esp32-wroom",
+          "expectedModules": ["MQ2"],
+          "expectedConditions": [],
+          "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["adc2_wifi_board_note"] },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["MQ2_PIN", "gasValue"],
+          "stressNotes": "MQ2 default pin 34 is ADC1 — should pass even with WiFi"
+        },
+        {
+          "id": "BPS-004",
+          "prompt": "use GPIO 0 as output on ESP32-S3",
+          "board": "esp32-s3-devkit",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 0, "mode": "output" } },
+          "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["strapping_pin: GPIO0 is a strapping pin on ESP32-S3 DevKit"] },
+          "expectedCompile": "blocked",
+          "expectedFlash": "blocked",
+          "expectedSymbols": ["LED_PIN"],
+          "stressNotes": "GPIO0 is BOOT strapping pin"
+        },
+        {
+          "id": "BPS-005",
+          "prompt": "use GPIO 0 as output on custom board",
+          "board": "custom",
+          "expectedModules": ["LED"],
+          "expectedConditions": [],
+          "expectedGPIO": { "LED": { "pin": 0, "mode": "output" } },
+          "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["strapping_pin: GPIO0 is a strapping pin — relaxed validation"] },
+          "expectedCompile": "success",
+          "expectedFlash": "ready",
+          "expectedSymbols": ["LED_PIN"],
+          "stressNotes": "Custom board has relaxedValidation=true — strapping pins downgrade to warnings"
+        }
+      ]
+    }
+  }
+}

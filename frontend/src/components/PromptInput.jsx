@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Sparkles, ArrowRight } from 'lucide-react';
+import BoardProfileSelector from './BoardProfileSelector';
 
-const PromptInput = ({ onGenerate }) => {
+const PromptInput = ({ onGenerate, boardProfileId, onBoardProfileChange, isGenerating: isGeneratingProp }) => {
   const [prompt, setPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const busy = isGeneratingProp ?? isGenerating;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -44,19 +46,26 @@ const PromptInput = ({ onGenerate }) => {
                 }
               }}
             />
+            <div className="px-2 pt-2 border-t border-gray-800">
+              <BoardProfileSelector
+                value={boardProfileId}
+                onChange={onBoardProfileChange}
+                disabled={busy}
+              />
+            </div>
             <div className="flex justify-between items-center p-2 border-t border-gray-800">
               <span className="text-xs text-gray-500 pl-2">Press Enter to generate, Shift+Enter for new line</span>
               <button
                 type="submit"
-                disabled={!prompt.trim() || isGenerating}
+                disabled={!prompt.trim() || busy}
                 className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl font-medium transition-all ${
-                  prompt.trim() && !isGenerating
+                  prompt.trim() && !busy
                     ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-500/30' 
                     : 'bg-gray-800 text-gray-500 cursor-not-allowed'
                 }`}
               >
-                <span>{isGenerating ? 'Assembling...' : 'Generate Code'}</span>
-                {isGenerating ? (
+                <span>{busy ? 'Assembling...' : 'Generate Code'}</span>
+                {busy ? (
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <ArrowRight size={18} />

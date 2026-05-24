@@ -8,6 +8,7 @@
       "globalVars": "const int MQ2_PIN = 34;\nint gasValue = 0;",
       "setupCode": "  pinMode(MQ2_PIN, INPUT);",
       "loopCode": "  gasValue = analogRead(MQ2_PIN);\n  Serial.print(\"Gas Value: \");\n  Serial.println(gasValue);",
+      "providedVariables": ["gasValue", "MQ2_PIN"],
       "dependencies": []
     },
     {
@@ -18,6 +19,7 @@
       "globalVars": "#define DHTPIN 4\n#define DHTTYPE DHT11\nDHT dht(DHTPIN, DHTTYPE);",
       "setupCode": "  dht.begin();",
       "loopCode": "  float h = dht.readHumidity();\n  float t = dht.readTemperature();\n  Serial.print(\"Temp: \"); Serial.print(t);\n  Serial.print(\" Humidity: \"); Serial.println(h);",
+      "providedVariables": ["h", "t", "dht", "DHTPIN", "DHTTYPE"],
       "dependencies": ["DHT sensor library"]
     },
     {
@@ -25,7 +27,8 @@
       "name": "Active Buzzer",
       "type": "output",
       "libraries": [],
-      "globalVars": "const int BUZZER_PIN = 12;",
+      "globalVars": "const int BUZZER_PIN = 26;",
+      "providedVariables": ["BUZZER_PIN"],
       "setupCode": "  pinMode(BUZZER_PIN, OUTPUT);",
       "loopCode": "  // Buzzer logic depends on inputs\n  // digitalWrite(BUZZER_PIN, HIGH);",
       "dependencies": []
@@ -36,6 +39,7 @@
       "type": "output",
       "libraries": [],
       "globalVars": "const int LED_PIN = 2;",
+      "providedVariables": ["LED_PIN"],
       "setupCode": "  pinMode(LED_PIN, OUTPUT);",
       "loopCode": "  // LED logic depends on inputs\n  // digitalWrite(LED_PIN, HIGH);",
       "dependencies": []
@@ -45,9 +49,10 @@
       "name": "PIR Motion Sensor",
       "type": "input",
       "libraries": [],
-      "globalVars": "const int PIR_PIN = 14;\nint motionState = LOW;\nint val = 0;",
+      "globalVars": "const int PIR_PIN = 13;\nint motionState = LOW;\nint val = 0;",
       "setupCode": "  pinMode(PIR_PIN, INPUT);",
       "loopCode": "  val = digitalRead(PIR_PIN);\n  if (val == HIGH) {\n    if (motionState == LOW) {\n      Serial.println(\"Motion detected!\");\n      motionState = HIGH;\n    }\n  } else {\n    if (motionState == HIGH) {\n      Serial.println(\"Motion ended!\");\n      motionState = LOW;\n    }\n  }",
+      "providedVariables": ["motionState", "val", "PIR_PIN"],
       "dependencies": []
     },
     {
@@ -55,7 +60,8 @@
       "name": "Relay Module",
       "type": "output",
       "libraries": [],
-      "globalVars": "const int RELAY_PIN = 27;",
+      "globalVars": "const int RELAY_PIN = 21;",
+      "providedVariables": ["RELAY_PIN"],
       "setupCode": "  pinMode(RELAY_PIN, OUTPUT);\n  digitalWrite(RELAY_PIN, LOW);",
       "loopCode": "  // Relay logic",
       "dependencies": []

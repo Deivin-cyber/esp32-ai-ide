@@ -9,39 +9,40 @@ class ArduinoCompiler {
     fs.ensureDirSync(this.workspacesDir);
   }
 
-  async compile(workspaceId, sourceCode) {
+  async compile(workspaceId, sourceCode, options = {}) {
     return new Promise(async (resolve, reject) => {
-      console.log(`[Compiler] Starting compile for workspace: ${workspaceId}`);
-      
+      const fqbn = options.fqbn || this.fqbn;
+      console.log(`[Compiler] Starting compile for workspace: ${workspaceId} (fqbn: ${fqbn})`);
+
       const projectDir = path.join(this.workspacesDir, workspaceId);
       const sketchPath = path.join(projectDir, `${workspaceId}.ino`);
-      
+
       try {
-        // Create workspace and write code
         await fs.ensureDir(projectDir);
         await fs.writeFile(sketchPath, sourceCode);
-        
-        // Build the compilation command
-        // Note: this assumes arduino-cli is installed and configured on the host system
+
         const buildPath = path.join(projectDir, 'build');
-        const cmd = `arduino-cli compile --fqbn ${this.fqbn} --build-path "${buildPath}" "${projectDir}"`;
+        const cmd = `arduino-cli compile --fqbn ${fqbn} --build-path "${buildPath}" "${projectDir}"`;
         
         console.log(`[Compiler] Executing: ${cmd}`);
         
-        exec(cmd, (error, stdout, stderr) => {
+        exec(cmd, async (error, stdout, stderr) => {
           let binPath = path.join(buildPath, `${workspaceId}.ino.bin`);
-          let success = true;
-          
+          let success = !error;
+
           if (error) {
             console.error(`[Compiler] Compile failed: ${error.message}`);
+          } else if (!(await fs.pathExists(binPath))) {
+            console.error(`[Compiler] Compile reported success but bin missing: ${binPath}`);
             success = false;
           }
 
           resolve({
-            success: success,
-            logs: stdout + "\n" + stderr,
+            success,
+            logs: stdout + '\n' + stderr,
             binPath: success ? binPath : null,
-            projectDir: projectDir
+            projectDir,
+            buildPath: success ? buildPath : null,
           });
         });
         

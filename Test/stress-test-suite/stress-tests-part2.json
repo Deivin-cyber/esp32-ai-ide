@@ -1,0 +1,233 @@
+{
+  "invalid_hardware_requests": {
+    "description": "Intentionally invalid prompts testing rejection paths",
+    "tests": [
+      {
+        "id": "INV-001",
+        "prompt": "connect stepper motor to ESP32",
+        "expectedModules": [],
+        "expectedConditions": [],
+        "expectedGPIO": {},
+        "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["No matching component in registry for stepper motor"] },
+        "expectedCompile": "blocked",
+        "expectedFlash": "blocked",
+        "expectedSymbols": []
+      },
+      {
+        "id": "INV-002",
+        "prompt": "use ultrasonic sensor HC-SR04 to measure distance",
+        "expectedModules": [],
+        "expectedConditions": [],
+        "expectedGPIO": {},
+        "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["HC-SR04 not in component database"] },
+        "expectedCompile": "blocked",
+        "expectedFlash": "blocked",
+        "expectedSymbols": []
+      },
+      {
+        "id": "INV-003",
+        "prompt": "connect camera module and do face recognition",
+        "expectedModules": [],
+        "expectedConditions": [],
+        "expectedGPIO": {},
+        "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["Camera module not supported"] },
+        "expectedCompile": "blocked",
+        "expectedFlash": "blocked",
+        "expectedSymbols": []
+      },
+      {
+        "id": "INV-004",
+        "prompt": "",
+        "expectedModules": [],
+        "expectedConditions": [],
+        "expectedGPIO": {},
+        "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["Empty prompt"] },
+        "expectedCompile": "blocked",
+        "expectedFlash": "blocked",
+        "expectedSymbols": [],
+        "stressNotes": "Empty prompt edge case"
+      },
+      {
+        "id": "INV-005",
+        "prompt": "asdf jkl; qwerty gibberish 12345 !!!",
+        "expectedModules": [],
+        "expectedConditions": [],
+        "expectedGPIO": {},
+        "expectedValidation": { "result": "fail", "fatalCount": 1, "errors": ["No recognizable hardware intent"] },
+        "expectedCompile": "blocked",
+        "expectedFlash": "blocked",
+        "expectedSymbols": [],
+        "stressNotes": "Malformed/gibberish prompt"
+      }
+    ]
+  },
+  "multi_actuator_coordination": {
+    "description": "Multiple output devices coordinated through shared conditions and sequencing",
+    "tests": [
+      {
+        "id": "MAC-001",
+        "prompt": "when gas detected turn on LED, activate buzzer, and switch relay on",
+        "expectedModules": ["MQ2", "LED", "Buzzer", "Relay"],
+        "expectedConditions": [{ "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" }],
+        "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "LED": { "pin": 2, "mode": "output" }, "Buzzer": { "pin": 26, "mode": "output" }, "Relay": { "pin": 21, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0 },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["MQ2_PIN", "LED_PIN", "BUZZER_PIN", "RELAY_PIN", "gasValue"]
+      },
+      {
+        "id": "MAC-002",
+        "prompt": "if motion detected blink LED every 200ms and pulse buzzer 3 times and activate relay for 5 seconds",
+        "expectedModules": ["PIR", "LED", "Buzzer", "Relay"],
+        "expectedConditions": [{ "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }],
+        "expectedGPIO": { "PIR": { "pin": 13, "mode": "input" }, "LED": { "pin": 2, "mode": "output" }, "Buzzer": { "pin": 26, "mode": "output" }, "Relay": { "pin": 21, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0 },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["PIR_PIN", "LED_PIN", "BUZZER_PIN", "RELAY_PIN", "motionState"],
+        "timingConfig": { "type": "multi", "timers": [
+          { "target": "LED", "type": "blink", "intervalMs": 200 },
+          { "target": "Buzzer", "type": "pulse", "onMs": 100, "offMs": 100, "repeat": 3 },
+          { "target": "Relay", "type": "duration", "durationMs": 5000 }
+        ]}
+      },
+      {
+        "id": "MAC-003",
+        "prompt": "when gas AND motion detected: first pulse buzzer 5 times, then activate relay for 10 seconds",
+        "expectedModules": ["MQ2", "PIR", "Buzzer", "Relay"],
+        "expectedConditions": [
+          { "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" },
+          { "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }
+        ],
+        "expectedCompoundConditions": [{ "id": "alertCondition", "expression": "gasAlarm && motionDetected", "operator": "AND" }],
+        "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "PIR": { "pin": 13, "mode": "input" }, "Buzzer": { "pin": 26, "mode": "output" }, "Relay": { "pin": 21, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0 },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["MQ2_PIN", "PIR_PIN", "BUZZER_PIN", "RELAY_PIN", "gasValue", "motionState"]
+      }
+    ]
+  },
+  "serial_monitor_interactions": {
+    "description": "Serial output and monitoring behavior validation",
+    "tests": [
+      {
+        "id": "SER-001",
+        "prompt": "read all sensors and print values to serial monitor every 2 seconds",
+        "expectedModules": ["MQ2", "DHT11", "PIR"],
+        "expectedConditions": [],
+        "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "DHT11": { "pin": 4, "mode": "input" }, "PIR": { "pin": 13, "mode": "input" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0 },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["MQ2_PIN", "DHTPIN", "PIR_PIN", "gasValue", "h", "t", "motionState"],
+        "timingConfig": { "type": "repeat", "intervalMs": 2000 }
+      },
+      {
+        "id": "SER-002",
+        "prompt": "monitor gas levels and print warning when value exceeds 400",
+        "expectedModules": ["MQ2"],
+        "expectedConditions": [{ "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" }],
+        "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0 },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["MQ2_PIN", "gasValue"]
+      }
+    ]
+  },
+  "flash_runtime_flows": {
+    "description": "End-to-end pipeline from prompt to flash readiness",
+    "tests": [
+      {
+        "id": "FLR-001",
+        "prompt": "simple LED blink",
+        "expectedModules": ["LED"],
+        "expectedConditions": [],
+        "expectedGPIO": { "LED": { "pin": 2, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0 },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["LED_PIN"],
+        "pipelineStages": ["intent_analysis", "module_resolution", "gpio_allocation", "graph_build", "code_generation", "assembly", "compile", "flash_ready"]
+      },
+      {
+        "id": "FLR-002",
+        "prompt": "gas alarm with buzzer and LED on ESP32-WROOM",
+        "board": "esp32-wroom",
+        "expectedModules": ["MQ2", "Buzzer", "LED"],
+        "expectedConditions": [{ "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" }],
+        "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "Buzzer": { "pin": 26, "mode": "output" }, "LED": { "pin": 2, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0 },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["MQ2_PIN", "BUZZER_PIN", "LED_PIN", "gasValue"],
+        "pipelineStages": ["intent_analysis", "module_resolution", "gpio_allocation", "board_validation", "graph_build", "code_generation", "assembly", "compile", "flash_ready"]
+      },
+      {
+        "id": "FLR-003",
+        "prompt": "motion alarm system — flash should be blocked due to GPIO conflict on pin 6",
+        "board": "esp32-wroom",
+        "expectedModules": ["PIR", "LED"],
+        "expectedConditions": [{ "id": "motionDetected", "expression": "motionState == HIGH", "sensor": "PIR" }],
+        "expectedGPIO": { "PIR": { "pin": 13, "mode": "input" }, "LED": { "pin": 6, "mode": "output" } },
+        "expectedValidation": { "result": "fail", "fatalCount": 1 },
+        "expectedCompile": "blocked",
+        "expectedFlash": "blocked",
+        "expectedSymbols": ["PIR_PIN", "LED_PIN"],
+        "pipelineStages": ["intent_analysis", "module_resolution", "gpio_allocation", "FAIL_board_validation"]
+      }
+    ]
+  },
+  "safety_validation_cases": {
+    "description": "Safety-critical validation: blocking calls, resource conflicts, auto-shutoff enforcement",
+    "tests": [
+      {
+        "id": "SAF-001",
+        "prompt": "use delay(5000) to wait before turning on relay",
+        "expectedModules": ["Relay"],
+        "expectedConditions": [],
+        "expectedGPIO": { "Relay": { "pin": 21, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["Blocking delay() detected — orchestration uses non-blocking millis()"] },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["RELAY_PIN"],
+        "stressNotes": "Engine must convert delay() to non-blocking millis() pattern"
+      },
+      {
+        "id": "SAF-002",
+        "prompt": "activate relay indefinitely when gas detected",
+        "expectedModules": ["MQ2", "Relay"],
+        "expectedConditions": [{ "id": "gasAlarm", "expression": "gasValue > 400", "sensor": "MQ2" }],
+        "expectedGPIO": { "MQ2": { "pin": 34, "mode": "input" }, "Relay": { "pin": 21, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["Relay has no max activation limit — consider adding wear protection"] },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["MQ2_PIN", "RELAY_PIN", "gasValue"]
+      },
+      {
+        "id": "SAF-003",
+        "prompt": "buzzer on forever with no shutoff",
+        "expectedModules": ["Buzzer"],
+        "expectedConditions": [],
+        "expectedGPIO": { "Buzzer": { "pin": 26, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["Buzzer should have max duration to prevent excessive noise"] },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["BUZZER_PIN"]
+      },
+      {
+        "id": "SAF-004",
+        "prompt": "create recursive function that calls itself to blink LED",
+        "expectedModules": ["LED"],
+        "expectedConditions": [],
+        "expectedGPIO": { "LED": { "pin": 2, "mode": "output" } },
+        "expectedValidation": { "result": "pass", "fatalCount": 0, "warnings": ["Recursive calls detected — stack safety risk on ESP32"] },
+        "expectedCompile": "success",
+        "expectedFlash": "ready",
+        "expectedSymbols": ["LED_PIN"],
+        "stressNotes": "Engine must avoid recursive patterns per safety spec"
+      }
+    ]
+  }
+}

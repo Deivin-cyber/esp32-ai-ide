@@ -1,78 +1,199 @@
-import React, { useState } from 'react';
-import { UploadCloud, Zap } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { UploadCloud, RefreshCw, Radio, Unplug, Cable } from 'lucide-react';
 import axios from 'axios';
 
-// In a real application, we would use esptool-js and Web Serial API here
-// This is a simplified interface for the Web IDE that represents the flow
-const FlashPanel = ({ workspaceId, isFlashing, setIsFlashing, setLogs }) => {
-  const [port, setPort] = useState(null);
+const API_BASE = 'http://localhost:3000/api';
 
-  const handleConnect = async () => {
+const PHASE_LABELS = {
+  connecting: 'Connecting',
+  erasing: 'Erasing flash',
+  uploading: 'Uploading',
+  verifying: 'Verifying',
+  completed: 'Completed',
+  failed: 'Failed',
+};
+
+const FlashPanel = ({
+  workspaceId,
+  isFlashing,
+  setIsFlashing,
+  setLogs,
+  flashPhase,
+  flashProgress,
+  flashError,
+  serialConnected,
+  serialPort,
+  onReconnectSerial,
+  compileReady,
+}) => {
+  const [ports, setPorts] = useState([]);
+  const [selectedPort, setSelectedPort] = useState('');
+  const [portsLoading, setPortsLoading] = useState(false);
+  const [portsError, setPortsError] = useState(null);
+
+  const refreshPorts = useCallback(async () => {
+    setPortsLoading(true);
+    setPortsError(null);
     try {
-      if ('serial' in navigator) {
-        const serialPort = await navigator.serial.requestPort();
-        await serialPort.open({ baudRate: 115200 });
-        setPort(serialPort);
-        setLogs(prev => prev + `\n> Connected to Serial Port successfully.`);
-      } else {
-        setLogs(prev => prev + `\n> Web Serial API not supported in this browser.`);
+      const res = await axios.get(`${API_BASE}/ports`);
+      const list = res.data.ports || [];
+      setPorts(list);
+      if (list.length > 0 && !selectedPort) {
+        setSelectedPort(list[0].path);
+      } else if (selectedPort && !list.some((p) => p.path === selectedPort)) {
+        setSelectedPort(list[0]?.path || '');
       }
     } catch (err) {
-      setLogs(prev => prev + `\n> Error connecting to Serial Port: ${err.message}`);
+      setPortsError(err.message);
+      setLogs((prev) => prev + `\n> Failed to list serial ports: ${err.message}`);
+    } finally {
+      setPortsLoading(false);
     }
-  };
+  }, [selectedPort, setLogs]);
+
+  useEffect(() => {
+    refreshPorts();
+    const interval = setInterval(refreshPorts, 5000);
+    return () => clearInterval(interval);
+  }, [refreshPorts]);
 
   const handleFlash = async () => {
     if (!workspaceId) {
-      setLogs(prev => prev + `\n> No workspace to flash. Please generate and compile code first.`);
+      setLogs((prev) => prev + '\n> No workspace. Generate and compile firmware first.');
       return;
     }
-    
-    // Simulating flash process using Web Serial
-    // In production, we'd fetch the .bin file from backend, and use esptool.js to write to port
-    setIsFlashing(true);
-    setLogs(prev => prev + `\n> Starting firmware upload to ESP32-S3...`);
-    
-    try {
-      // Simulate fetching bin
-      setLogs(prev => prev + `\n> Downloading firmware from server...`);
-      // await axios.get(`http://localhost:3000/api/firmware/${workspaceId}`, { responseType: 'blob' });
-      
-      // Simulate esptool flashing
-      let progress = 0;
-      const interval = setInterval(() => {
-        progress += 10;
-        setLogs(prev => prev + `\n> Writing at 0x${(progress*1000).toString(16)}... (${progress} %)`);
-        if (progress >= 100) {
-          clearInterval(interval);
-          setLogs(prev => prev + `\n> Hash of data verified.\n> Leaving... \n> Hard resetting via RTS pin...\n> FLASH SUCCESSFUL!`);
-          setIsFlashing(false);
-        }
-      }, 500);
+    if (!selectedPort) {
+      setLogs((prev) => prev + '\n> Select a serial port before flashing.');
+      return;
+    }
+    if (!compileReady) {
+      setLogs((prev) => prev + '\n> Compile firmware before flashing.');
+      return;
+    }
 
+    setIsFlashing(true);
+    setLogs((prev) => prev + `\n> Requesting flash to ${selectedPort}...`);
+
+    try {
+      const res = await axios.post(`${API_BASE}/flash`, {
+        workspaceId,
+        port: selectedPort,
+      });
+
+      if (!res?.data?.success) {
+        setLogs((prev) => prev + `\n> Flash rejected: ${res?.data?.error || 'Unknown error'}`);
+        setIsFlashing(false);
+      }
     } catch (err) {
-      setLogs(prev => prev + `\n> Error during flashing: ${err.message}`);
+      const data = err?.response?.data;
+      const msg = data?.error || err?.message || 'Unknown error';
+      const type = data?.errorType ? ` [${data.errorType}]` : '';
+      setLogs((prev) => prev + `\n> Flash request failed${type}: ${msg}`);
       setIsFlashing(false);
     }
   };
 
+  const handleStopMonitor = async () => {
+    if (!workspaceId) return;
+    try {
+      await axios.post(`${API_BASE}/serial-monitor/stop`, { workspaceId });
+      setLogs((prev) => prev + '\n> Serial monitor stopped.');
+    } catch (err) {
+      setLogs((prev) => prev + `\n> Error stopping monitor: ${err.message}`);
+    }
+  };
+
+  const phaseLabel = flashPhase ? PHASE_LABELS[flashPhase] || flashPhase : null;
+  const showProgress = isFlashing && flashPhase === 'uploading' && typeof flashProgress === 'number';
+
   return (
-    <div className="flex space-x-2">
-      <button 
-        onClick={handleConnect}
-        className="flex items-center space-x-1 px-3 py-1 rounded text-xs font-medium bg-vscode-hover hover:bg-gray-600 border border-vscode-border text-gray-300 transition-colors"
-      >
-        <Zap size={14} className={port ? "text-yellow-400" : ""} />
-        <span>{port ? "Connected" : "Connect"}</span>
-      </button>
-      <button 
+    <div className="flex items-center space-x-2">
+      <div className="flex items-center space-x-1">
+        <select
+          value={selectedPort}
+          onChange={(e) => setSelectedPort(e.target.value)}
+          disabled={isFlashing || portsLoading}
+          className="px-2 py-1 rounded text-xs bg-vscode-hover border border-vscode-border text-gray-300 max-w-[140px] truncate"
+          title={selectedPort || 'Select serial port'}
+        >
+          {ports.length === 0 ? (
+            <option value="">No ports</option>
+          ) : (
+            ports.map((p) => (
+              <option key={p.path} value={p.path}>
+                {p.friendlyName || p.path}
+                {p.manufacturer ? ` (${p.manufacturer})` : ''}
+              </option>
+            ))
+          )}
+        </select>
+        <button
+          onClick={refreshPorts}
+          disabled={portsLoading}
+          className="p-1 rounded hover:bg-vscode-hover border border-vscode-border text-gray-400"
+          title="Refresh ports"
+        >
+          <RefreshCw size={12} className={portsLoading ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      <button
         onClick={handleFlash}
-        disabled={isFlashing || !workspaceId}
-        className={`flex items-center space-x-1 px-3 py-1 rounded text-xs font-medium ${isFlashing ? 'bg-gray-600' : 'bg-green-600 hover:bg-green-500'} text-white transition-colors`}
+        disabled={isFlashing || !workspaceId || !selectedPort || !compileReady}
+        className={`flex items-center space-x-1 px-3 py-1 rounded text-xs font-medium ${
+          isFlashing ? 'bg-gray-600' : 'bg-green-600 hover:bg-green-500'
+        } text-white transition-colors disabled:opacity-50`}
+        title={!compileReady ? 'Compile first' : 'Flash firmware'}
       >
         <UploadCloud size={14} />
-        <span>Flash</span>
+        <span>{isFlashing ? phaseLabel || 'Flashing' : 'Flash'}</span>
       </button>
+
+      {showProgress && (
+        <span className="text-[10px] text-green-400 tabular-nums">{flashProgress}%</span>
+      )}
+
+      {flashError && !isFlashing && (
+        <span className="text-[10px] text-red-400 max-w-[120px] truncate" title={flashError}>
+          {flashError}
+        </span>
+      )}
+
+      {serialConnected ? (
+        <button
+          onClick={handleStopMonitor}
+          className="flex items-center space-x-1 px-2 py-1 rounded text-xs bg-vscode-hover border border-green-600/50 text-green-400"
+          title={`Monitor: ${serialPort}`}
+        >
+          <Radio size={12} className="animate-pulse" />
+          <span>Monitor</span>
+        </button>
+      ) : workspaceId && flashPhase === 'completed' ? (
+        <button
+          onClick={onReconnectSerial}
+          className="flex items-center space-x-1 px-2 py-1 rounded text-xs bg-vscode-hover border border-yellow-600/50 text-yellow-400 hover:bg-gray-700"
+          title="Reconnect serial monitor"
+        >
+          <Cable size={12} />
+          <span>Reconnect</span>
+        </button>
+      ) : null}
+
+      {serialConnected && (
+        <button
+          onClick={handleStopMonitor}
+          className="p-1 rounded text-gray-400 hover:text-red-400"
+          title="Disconnect monitor"
+        >
+          <Unplug size={12} />
+        </button>
+      )}
+
+      {portsError && (
+        <span className="text-[10px] text-red-400" title={portsError}>
+          Ports?
+        </span>
+      )}
     </div>
   );
 };
