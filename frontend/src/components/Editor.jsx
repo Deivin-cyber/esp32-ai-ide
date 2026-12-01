@@ -1,7 +1,7 @@
 import React from 'react';
 import Editor from '@monaco-editor/react';
 
-const MonacoEditor = ({ code, setCode }) => {
+const MonacoEditor = ({ code, setCode, readOnly }) => {
   return (
     <div className="h-full w-full">
       <Editor
@@ -11,6 +11,7 @@ const MonacoEditor = ({ code, setCode }) => {
         value={code}
         onChange={(value) => setCode(value)}
         options={{
+          readOnly,
           minimap: { enabled: false },
           fontSize: 14,
           fontFamily: "'Fira Code', 'JetBrains Mono', 'Consolas', monospace",

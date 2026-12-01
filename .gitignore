@@ -6,7 +6,19 @@ dist/
 build/
 
 # Firmware files
-firmware/
+/firmware/*
+!/firmware/components/
+/firmware/components/*
+!/firmware/components/*/
+/firmware/components/*/*
+!/firmware/components/*/*.svg
+!/firmware/microcontoller/
+/firmware/microcontoller/*
+!/firmware/microcontoller/esp32s3.svg
+
+!/firmware/passive components/
+/firmware/passive components/*
+!/firmware/passive components/resistor.svg
 
 # Temporary workspaces
 workspaces/

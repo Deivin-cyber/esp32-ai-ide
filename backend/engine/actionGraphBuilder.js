@@ -39,7 +39,16 @@ class ActionGraphBuilder {
     this._linkConditionsToActions(intentPlan, outputs);
 
     // Detect timing requirements from prompt
-    this._detectTimingRequirements(prompt, outputs);
+    const behavior = intentPlan.projectPlan?.behavior;
+    if (behavior?.kind === 'blink') {
+      const action = this.graph.nodes.get(this._actionId('LED'));
+      Object.assign(action.config, { actionType: 'blink', interval: behavior.intervalMs, defaultBehavior: false });
+    } else if (behavior?.kind === 'motion-alarm') {
+      const action = this.graph.nodes.get(this._actionId('Buzzer'));
+      Object.assign(action.config, { clearWhenFalse: true, defaultBehavior: false });
+    } else {
+      this._detectTimingRequirements(prompt, outputs);
+    }
 
     // Detect state management needs
     this._detectStateNeeds(prompt, outputs);

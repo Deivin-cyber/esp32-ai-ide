@@ -32,6 +32,115 @@ const defaultBuildStatus = () => ({
   flashStatus: 'idle',
 });
 
+const componentCatalog = require('./db/components.json').components;
+const { planProject } = require('./ai/projectPlanner');
+const { appendFile } = require('node:fs/promises');
+
+const componentAliases = {
+  MQ2: ['mq2', 'gas', 'smoke', 'smoke detector', 'gas sensor'],
+  DHT11: ['dht11', 'temperature', 'temp', 'humidity'],
+  PIR: ['pir', 'motion', 'movement', 'motion sensor'],
+  Buzzer: ['buzzer', 'alarm', 'beep', 'sound'],
+  LED: ['led', 'light', 'lamp'],
+  Relay: ['relay', 'switch'],
+};
+
+const getComponentName = (id) => componentCatalog.find((component) => component.id === id)?.name || id;
+
+const moduleNames = (moduleIds = []) =>
+  moduleIds.map((id) => getComponentName(id)).filter(Boolean).join(', ') || 'LED';
+
+const detectMentionedComponents = (text) => {
+  const lower = String(text || '').toLowerCase();
+  return componentCatalog
+    .filter((component) => {
+      const aliases = componentAliases[component.id] || [
+        component.id.toLowerCase(),
+        component.name.toLowerCase(),
+      ];
+      return aliases.some((alias) => lower.includes(alias));
+    })
+    .map((component) => component.id);
+};
+
+const diffLists = (before = [], after = []) => ({
+  added: after.filter((item) => !before.includes(item)),
+  removed: before.filter((item) => !after.includes(item)),
+  unchanged: after.filter((item) => before.includes(item)),
+});
+
+const createAssistantSummary = ({ success, modulesDiff, featureDiff, instruction }) => {
+  const changes = [];
+  if (modulesDiff.added.length) changes.push(`added ${moduleNames(modulesDiff.added)}`);
+  if (modulesDiff.removed.length) changes.push(`removed ${moduleNames(modulesDiff.removed)}`);
+  if (featureDiff.added.length) changes.push(`enabled ${featureDiff.added.join(', ')}`);
+  if (featureDiff.removed.length) changes.push(`removed ${featureDiff.removed.join(', ')}`);
+
+  if (!success) {
+    return {
+      message: 'I found orchestration issues while applying that update. Review the validation panel before compiling.',
+      reasoningSummary: `The update "${instruction}" was parsed and checked against GPIO, board, and pipeline rules.`,
+      suggestions: ['Adjust GPIO assignments', 'Choose another board profile', 'Ask me to simplify the project'],
+    };
+  }
+
+  const changeText = changes.length ? changes.join('; ') : 'kept the orchestration plan stable';
+  return {
+    message: `Updated the workspace: ${changeText}.`,
+    reasoningSummary: 'I preserved the current workspace, recalculated modules, GPIO allocations, wiring, and pipeline state, then compared the revision against the previous plan.',
+    suggestions: ['Add Telegram alerts', 'Show the wiring plan', 'Compile the current firmware'],
+  };
+};
+
+const buildIncrementalPrompt = (workspace, instruction) => {
+  const lower = String(instruction || '').toLowerCase();
+  const previousModules =
+    workspace.intentPlan?.resolvedModules ||
+    workspace.aiResult?.resolvedModules ||
+    [];
+  const modules = new Set(previousModules);
+  const mentioned = detectMentionedComponents(instruction);
+  const isRemoval = /\b(remove|without|delete|disable|drop)\b/.test(lower);
+  const isExplicitRegeneration = /\b(regenerate|start over|from scratch|new project)\b/.test(lower);
+  const features = new Set(workspace.intentPlan?.features || []);
+
+  if (isExplicitRegeneration) {
+    return {
+      prompt: instruction,
+      previousModules,
+      previousFeatures: [...features],
+      updateMode: 'full-regeneration-requested',
+    };
+  }
+
+  mentioned.forEach((componentId) => {
+    if (isRemoval) {
+      modules.delete(componentId);
+    } else {
+      modules.add(componentId);
+    }
+  });
+
+  if (/\b(telegram|wifi|wi-fi|wireless|alert|notification)\b/.test(lower)) {
+    features.add(lower.includes('telegram') ? 'Telegram alerts' : 'WiFi');
+  }
+
+  const retainedModules = [...modules];
+  const featureText = [...features].length ? ` Include ${[...features].join(', ')}.` : '';
+  const prompt = [
+    `Build an ESP32-S3 project with ${moduleNames(retainedModules)}.`,
+    featureText,
+    `Keep the existing workspace intent and apply this incremental update: ${instruction}`,
+  ].join(' ');
+
+  return {
+    prompt,
+    previousModules,
+    previousFeatures: workspace.intentPlan?.features || [],
+    updateMode: 'incremental',
+  };
+};
+
 // Helper to send SSE events
 const sendSSE = (workspaceId, data) => {
   if (clients[workspaceId]) {
@@ -51,16 +160,48 @@ app.get('/api/board-profiles', (_req, res) => {
 });
 
 // 1. Generate Project from Prompt
+app.get('/api/components', (_req, res) => {
+  res.json(componentCatalog.map(({ id, name, type }) => ({ id, name, type })));
+});
+
+app.post('/api/component-requests', async (req, res) => {
+  const { name, reason } = req.body || {};
+  if (typeof name !== 'string' || !name.trim() || name.length > 120 ||
+      typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {
+    return res.status(400).json({ error: 'Enter a part name (up to 120 characters) and a reason (up to 1000 characters).' });
+  }
+  try {
+    const directory = path.join(__dirname, 'workspaces');
+    await fs.ensureDir(directory);
+    await appendFile(path.join(directory, 'component-requests.jsonl'), JSON.stringify({ name: name.trim(), reason: reason.trim(), createdAt: new Date().toISOString() }) + '\n');
+    res.status(201).json({ success: true });
+  } catch (error) {
+    console.error('[Component request]', error);
+    res.status(500).json({ error: 'Could not save the component request.' });
+  }
+});
+
 app.post('/api/generate-project', async (req, res) => {
   try {
-    const { prompt, boardProfileId } = req.body;
-    if (!prompt) return res.status(400).json({ error: "Prompt is required" });
+    const { prompt, boardProfileId, componentIds, recipeId } = req.body;
+    if (typeof prompt !== 'string' || !prompt.trim()) return res.status(400).json({ error: 'Prompt is required' });
+    const projectPlan = planProject({ prompt, boardProfileId, componentIds, recipeId });
+    if (projectPlan.error) return res.status(422).json(projectPlan);
 
     const workspaceId = `esp32_project_${uuidv4().replace(/-/g, '').substring(0, 8)}`;
     
     workspaces[workspaceId] = {
       id: workspaceId,
       status: 'pending',
+      revision: 1,
+      promptHistory: [
+        {
+          role: 'user',
+          content: prompt,
+          mode: 'initial',
+          createdAt: new Date().toISOString(),
+        },
+      ],
       buildStatus: {
         ...defaultBuildStatus(),
         intentParsed: 'pending',
@@ -79,7 +220,7 @@ app.post('/api/generate-project', async (req, res) => {
         sendSSE(workspaceId, { type: 'status', buildStatus: workspaces[workspaceId].buildStatus, logs: `> Analyzing intent for: "${prompt}"` });
         
         const aiResult = await Promise.race([
-          aiPipeline.processPrompt(prompt, { boardProfileId }),
+          aiPipeline.processPrompt(prompt, { boardProfileId, projectPlan }),
           timeoutPromise
         ]);
 
@@ -177,6 +318,22 @@ app.post('/api/generate-project', async (req, res) => {
           hasFatalConflicts: !generationSuccess,
         });
 
+        const initialAssistant = createAssistantSummary({
+          success: generationSuccess,
+          modulesDiff: { added: intentPlan.resolvedModules || [], removed: [], unchanged: [] },
+          featureDiff: { added: intentPlan.features || [], removed: [], unchanged: [] },
+          instruction: prompt,
+        });
+        workspaces[workspaceId].promptHistory.push({
+          role: 'assistant',
+          content: generationSuccess
+            ? `Generated ${moduleNames(intentPlan.resolvedModules || [])} firmware for this workspace.`
+            : initialAssistant.message,
+          reasoningSummary: initialAssistant.reasoningSummary,
+          suggestions: ['Add Telegram alerts', 'Show wiring details', 'Compile the firmware'],
+          createdAt: new Date().toISOString(),
+        });
+
         const finalResponse = {
           success: generationSuccess,
           error: generationSuccess
@@ -198,6 +355,9 @@ app.post('/api/generate-project', async (req, res) => {
           fqbn: aiResult.fqbn,
           pipelineState,
           buildStatus: workspaces[workspaceId].buildStatus,
+          promptHistory: workspaces[workspaceId].promptHistory,
+          assistant: workspaces[workspaceId].promptHistory[workspaces[workspaceId].promptHistory.length - 1],
+          revision: workspaces[workspaceId].revision,
         };
 
         sendSSE(workspaceId, { type: 'done', payload: finalResponse });
@@ -239,6 +399,248 @@ app.post('/api/generate-project', async (req, res) => {
     console.error(error);
     return res.status(500).json({ success: false, error: 'Generation initialization failed', details: error.message });
   }
+});
+
+// 1b. Incrementally update an existing workspace from a conversational instruction
+app.post('/api/workspace/:workspaceId/update', async (req, res) => {
+  const { workspaceId } = req.params;
+  const { prompt, boardProfileId, componentIds, recipeId } = req.body;
+  const workspace = workspaces[workspaceId];
+
+  if (!workspace) {
+    return res.status(404).json({ success: false, error: 'Workspace not found' });
+  }
+  if (typeof prompt !== 'string' || !prompt.trim()) {
+    return res.status(400).json({ success: false, error: 'Prompt is required' });
+  }
+
+  const previousPlan = workspace.intentPlan?.projectPlan || (workspace.intentPlan?.resolvedModules?.length
+    ? { recipeId: null, componentIds: workspace.intentPlan.resolvedModules, behavior: { kind: 'manual' } }
+    : null);
+  const boardId = boardProfileId || workspace.boardProfileId;
+  const projectPlan = planProject({ prompt, boardProfileId: boardId, componentIds, recipeId, previousPlan });
+  if (projectPlan.error) return res.status(422).json(projectPlan);
+  const previousPins = boardId === workspace.boardProfileId
+    ? {
+        ...Object.fromEntries(Object.entries(workspace.intentPlan?.gpioAllocations || {}).map(([id, allocation]) => [id, allocation.pin])),
+        ...Object.fromEntries((workspace.wiringPlan || [])
+          .filter(row => row.componentId && row.requestedPin != null)
+          .map(row => [row.componentId, row.requestedPin])),
+      }
+    : {};
+  const updateContext = buildIncrementalPrompt(workspace, prompt);
+  workspace.status = 'updating';
+  workspace.buildStatus = {
+    ...defaultBuildStatus(),
+    intentParsed: 'pending',
+  };
+  workspace.revision = (workspace.revision || 1) + 1;
+  workspace.promptHistory = [
+    ...(workspace.promptHistory || []),
+    {
+      role: 'user',
+      content: prompt,
+      mode: updateContext.updateMode,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  res.status(202).json({
+    success: true,
+    workspaceId,
+    revision: workspace.revision,
+    updateMode: updateContext.updateMode,
+  });
+
+  setImmediate(async () => {
+    try {
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Pipeline timeout')), 30000)
+      );
+
+      sendSSE(workspaceId, {
+        type: 'status',
+        buildStatus: workspace.buildStatus,
+        logs: `> Applying workspace update: "${prompt}"`,
+      });
+
+      const aiResult = await Promise.race([
+        aiPipeline.processPrompt(prompt, {
+          boardProfileId: boardId,
+          projectPlan,
+          previousPins,
+        }),
+        timeoutPromise,
+      ]);
+
+      if (!aiResult) throw new Error('AI pipeline returned no result');
+
+      workspace.buildStatus.intentParsed = 'success';
+      workspace.buildStatus.depsResolved = 'pending';
+      workspace.aiResult = aiResult;
+
+      const intentPlan = aiResult.intentPlan || {};
+      const validationConflicts = Array.isArray(intentPlan.validationConflicts)
+        ? intentPlan.validationConflicts
+        : [];
+      const pipelineState =
+        aiResult.pipelineState ||
+        PipelineState.buildPipelineState({
+          validationConflicts,
+          orchestrationValidation: intentPlan.orchestrationValidation,
+          sourceCode: aiResult.sourceCode || '',
+          actionGraphError: intentPlan.actionGraphError,
+        });
+      const canCompile = pipelineState.canCompile;
+
+      sendSSE(workspaceId, {
+        type: 'status',
+        buildStatus: workspace.buildStatus,
+        logs: '> Revalidating dependencies, GPIO allocations, and orchestration state...',
+      });
+
+      await new Promise((r) => setTimeout(r, 350));
+      workspace.buildStatus.depsResolved = 'success';
+
+      let sourceCode = '';
+      if (!canCompile) {
+        sendSSE(workspaceId, {
+          type: 'status',
+          buildStatus: workspace.buildStatus,
+          logs: `> ${pipelineState.fatalReason || 'Fatal orchestration failure'}. Compile and flash remain blocked.`,
+        });
+      } else {
+        workspace.buildStatus.firmwareGenerated = 'pending';
+        sendSSE(workspaceId, {
+          type: 'status',
+          buildStatus: workspace.buildStatus,
+          logs: '> Updating firmware source for this workspace revision...',
+        });
+
+        sourceCode = aiResult.sourceCode || codeAssembler.assemble(aiResult);
+        const integrity = PipelineState.validateFirmwareIntegrity(sourceCode);
+        if (!integrity.valid) {
+          pipelineState.assembly = PipelineState.STATUS.FAILED;
+          pipelineState.compilation = PipelineState.STATUS.BLOCKED;
+          pipelineState.flashing = PipelineState.STATUS.BLOCKED;
+          pipelineState.canCompile = false;
+          pipelineState.canFlash = false;
+          pipelineState.integrityIssues = integrity.issues;
+          pipelineState.fatalReason =
+            integrity.issues.find((issue) => issue.severity === 'fatal')?.message ||
+            'Firmware integrity check failed';
+          sourceCode = '';
+          sendSSE(workspaceId, {
+            type: 'status',
+            logs: '> Firmware integrity validation failed. Compile blocked.',
+          });
+        } else {
+          sendSSE(workspaceId, {
+            type: 'status',
+            logs: '> Workspace revision validated successfully.',
+          });
+        }
+      }
+
+      workspace.buildStatus = PipelineState.toBuildStatus(pipelineState, workspace.buildStatus);
+
+      const wiringPlan = aiResult.wiringPlan || null;
+      const generationSuccess = pipelineState.canCompile && sourceCode.trim().length > 0;
+      const modulesDiff = diffLists(updateContext.previousModules, intentPlan.resolvedModules || []);
+      const featureDiff = diffLists(updateContext.previousFeatures, intentPlan.features || []);
+      const assistant = createAssistantSummary({
+        success: generationSuccess,
+        modulesDiff,
+        featureDiff,
+        instruction: prompt,
+      });
+      const orchestrationDiff = {
+        modules: modulesDiff,
+        features: featureDiff,
+        updateMode: updateContext.updateMode,
+        revision: workspace.revision,
+      };
+
+      workspace.promptHistory.push({
+        role: 'assistant',
+        content: assistant.message,
+        reasoningSummary: assistant.reasoningSummary,
+        suggestions: assistant.suggestions,
+        orchestrationDiff,
+        createdAt: new Date().toISOString(),
+      });
+
+      Object.assign(workspace, {
+        intentPlan,
+        wiringPlan,
+        sourceCode,
+        fqbn: aiResult.fqbn,
+        boardProfileId: aiResult.boardProfileId,
+        pipelineState,
+        status: generationSuccess ? 'generated' : 'conflicts',
+        hasFatalConflicts: !generationSuccess,
+        orchestrationDiff,
+      });
+
+      sendSSE(workspaceId, {
+        type: 'done',
+        payload: {
+          success: generationSuccess,
+          error: generationSuccess
+            ? undefined
+            : pipelineState.fatalReason || 'Pipeline validation failed',
+          workspaceId,
+          sourceCode,
+          code: sourceCode,
+          aiResult,
+          intentPlan,
+          wiring: wiringPlan,
+          gpioAllocations: intentPlan.gpioAllocations || {},
+          validationConflicts,
+          reservedPins: intentPlan.reservedPins || [],
+          policyMode: intentPlan.policyMode || 'prototype',
+          boardProfile: intentPlan.boardProfile || aiResult.boardProfileId,
+          boardDiagnostics: intentPlan.boardDiagnostics || null,
+          unavailablePins: intentPlan.unavailablePins || [],
+          fqbn: aiResult.fqbn,
+          pipelineState,
+          buildStatus: workspace.buildStatus,
+          promptHistory: workspace.promptHistory,
+          orchestrationDiff,
+          assistant,
+          revision: workspace.revision,
+          updateMode: updateContext.updateMode,
+        },
+      });
+    } catch (err) {
+      console.error('[Workspace Update Error]', err);
+      const failedState = PipelineState.buildPipelineState({
+        validationConflicts: [],
+        sourceCode: '',
+        actionGraphError: err.message,
+      });
+      failedState.validation = PipelineState.STATUS.FAILED;
+      failedState.orchestration = PipelineState.STATUS.FAILED;
+      failedState.assembly = PipelineState.STATUS.SKIPPED;
+      failedState.compilation = PipelineState.STATUS.BLOCKED;
+      failedState.flashing = PipelineState.STATUS.BLOCKED;
+      failedState.canCompile = false;
+      failedState.fatalReason = err.message;
+
+      workspace.buildStatus = PipelineState.toBuildStatus(failedState, workspace.buildStatus);
+      workspace.pipelineState = failedState;
+      workspace.hasFatalConflicts = true;
+      workspace.status = 'failed';
+
+      sendSSE(workspaceId, {
+        type: 'error',
+        error: err.message,
+        pipelineState: failedState,
+        buildStatus: workspace.buildStatus,
+        logs: `> Workspace update failed: ${err.message}. Compile and flash blocked.`,
+      });
+    }
+  });
 });
 
 // SSE Stream Endpoint
@@ -615,6 +1017,10 @@ app.get('/api/serial-monitor/status/:workspaceId', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Backend server running on http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Backend server running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

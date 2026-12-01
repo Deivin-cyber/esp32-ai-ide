@@ -130,6 +130,16 @@ class BoardProfile {
       return { warnings, errors };
     }
 
+    if (this.availablePins && !this.availablePins.includes(pin)) {
+      errors.push({
+        type: 'unexposed_board_pin',
+        severity: 'fatal',
+        pin: `GPIO${pin}`,
+        message: `GPIO ${pin} is not exposed on ${this.name}. Select a different GPIO.`,
+      });
+      return { warnings, errors };
+    }
+
     if (c.strapping.includes(pin)) {
       const sev = this.relaxedValidation ? 'warning' : 'fatal';
       (sev === 'fatal' ? errors : warnings).push({

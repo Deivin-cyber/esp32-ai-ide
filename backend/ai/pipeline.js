@@ -41,15 +41,21 @@ class AIPipeline {
       inputs: [],
       outputs: [],
       features: [],
-      pinAssignments: {},
+      pinAssignments: { ...options.previousPins },
     };
 
     // Keyword based extraction for the sake of the standalone demo
     const availableComponents = this.componentsDb.components;
 
     availableComponents.forEach(comp => {
-      const keywords = comp.name.toLowerCase().split(' ').concat(comp.id.toLowerCase());
-      const isMatch = keywords.some(kw => promptLower.includes(kw) || promptLower.includes(comp.id.toLowerCase()));
+      const keywords = comp.name.toLowerCase().split(' ').filter(word => word !== 'sensor').concat(comp.id.toLowerCase());
+      const isSelected = (options.projectPlan?.componentIds || options.componentIds)?.includes(comp.id);
+      if (options.projectPlan) {
+        if (isSelected && comp.type === 'input') result.inputs.push(comp.id);
+        if (isSelected && comp.type === 'output') result.outputs.push(comp.id);
+        return;
+      }
+      const isMatch = isSelected || keywords.some(keyword => promptLower.includes(keyword));
 
       if (isMatch) {
         if (comp.type === 'input' && !result.inputs.includes(comp.id)) result.inputs.push(comp.id);
@@ -85,7 +91,7 @@ class AIPipeline {
     }
 
     // Parse explicit pin assignments (e.g., "gas sensor to pin 5", "buzzer to pin 5")
-    const pinAssignmentRegex = /(gas sensor|mq2|buzzer|led|relay|pir|dht11|motion sensor|temp sensor)\s+(?:to\s+)?(?:pin\s+)?(\d+)/gi;
+    const pinAssignmentRegex = /\b(gas sensor|mq2|buzzer|led|relay|pir|dht11|motion sensor|temp sensor)\s+(?:(?:to|on|at)\s+)?(?:(?:gpio|pin)\s*)?(\d+)\b/gi;
     let match;
     while ((match = pinAssignmentRegex.exec(promptLower)) !== null) {
       const componentName = match[1].toLowerCase();
@@ -99,7 +105,7 @@ class AIPipeline {
       else if (componentName.includes('pir') || componentName.includes('motion')) componentId = 'PIR';
       else if (componentName.includes('dht') || componentName.includes('temp')) componentId = 'DHT11';
       
-      if (componentId) {
+      if (componentId && (!options.projectPlan || options.projectPlan.componentIds.includes(componentId))) {
         result.pinAssignments[componentId] = pin;
         // Ensure the component is included
         if (!result.inputs.includes(componentId) && !result.outputs.includes(componentId)) {
@@ -125,7 +131,8 @@ class AIPipeline {
     }
 
     result.resolvedModules = [...new Set([...result.inputs, ...result.outputs])];
-    result.intentPlan = this.buildIntentPlan(prompt, result);
+    result.intentPlan = this.buildIntentPlan(options.projectPlan?.behavior.kind === 'motion-alarm' ? 'motion detected' : prompt, result);
+    if (options.projectPlan) result.intentPlan.projectPlan = options.projectPlan;
 
     // Resolve module dependencies from condition variables (e.g. gasValue -> MQ2)
     const moduleResolution = this.moduleRegistry.resolveModules(
@@ -150,6 +157,7 @@ class AIPipeline {
       pinAssignments: result.pinAssignments,
       boardProfile,
       features: result.features,
+      useBoardDefaults: Boolean(options.projectPlan?.recipeId),
     });
     result.intentPlan.gpioAllocations = resourceResult.allocations;
     result.intentPlan.validationConflicts = [
@@ -381,9 +389,11 @@ class AIPipeline {
       const allocation = result.intentPlan?.gpioAllocations?.[id];
       const pinValue = allocation ? allocation.pin : 'N/A';
       return {
+        componentId: id,
         component: comp?.name || id,
         pin: comp?.id ? `${comp.id} pin` : 'N/A',
         esp32Pin: pinValue,
+        requestedPin: result.pinAssignments?.[id],
         description: comp?.type === 'input' ? 'Sensor input' : 'Output actuator',
         allocated: !!allocation
       };

@@ -1,44 +1,188 @@
-import React, { useState } from 'react';
-import { Sparkles, ArrowRight } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUp, Bot, Lightbulb, Sparkles, UserRound } from 'lucide-react';
 import BoardProfileSelector from './BoardProfileSelector';
 
-const PromptInput = ({ onGenerate, boardProfileId, onBoardProfileChange, isGenerating: isGeneratingProp }) => {
+const starterSuggestions = [
+  'Create a smoke detector with MQ2 and buzzer',
+  'Build a motion-triggered relay',
+  'Monitor temperature and humidity with DHT11',
+];
+
+const updateSuggestions = [
+  'add PIR sensor',
+  'remove buzzer',
+  'change relay delay to 5 seconds',
+  'add Telegram alerts',
+];
+
+const revisionLabel = (mode) =>
+  mode === 'full-regeneration-requested' ? 'full regeneration requested' : 'incremental update';
+
+const PromptInput = ({
+  onSubmitPrompt,
+  boardProfileId,
+  onBoardProfileChange,
+  isGenerating: isGeneratingProp,
+  messages = [],
+  workspaceId,
+  orchestrationDiff,
+}) => {
   const [prompt, setPrompt] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
-  const busy = isGeneratingProp ?? isGenerating;
+  const busy = !!isGeneratingProp;
+  const hasWorkspace = !!workspaceId;
+  const scrollRef = useRef(null);
+  const suggestions = hasWorkspace ? updateSuggestions : starterSuggestions;
+
+  useEffect(() => {
+    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, busy]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!prompt.trim()) return;
-    
-    setIsGenerating(true);
-    await onGenerate(prompt);
-    setIsGenerating(false);
+    const value = prompt.trim();
+    if (!value || busy) return;
+
+    setPrompt('');
+    await onSubmitPrompt(value, { mode: hasWorkspace ? 'update' : 'create' });
   };
 
   return (
-    <div className="h-full flex flex-col items-center justify-center bg-vscode-bg p-8">
-      <div className="max-w-2xl w-full space-y-8">
-        <div className="text-center space-y-4">
-          <div className="inline-flex items-center justify-center p-3 bg-blue-500/10 rounded-2xl mb-4">
-            <Sparkles className="w-10 h-10 text-blue-400" />
-          </div>
-          <h1 className="text-4xl font-bold text-white tracking-tight">
-            Build for ESP32-S3 with AI
-          </h1>
-          <p className="text-gray-400 text-lg">
-            Describe your project in natural language. We'll assemble verified modules into production-ready firmware.
+    <div className="h-full flex flex-col bg-vscode-bg">
+      <div className="border-b border-vscode-border px-5 py-3 flex items-center justify-between bg-[#202020]">
+        <div>
+          <h1 className="text-sm font-semibold text-white">AI Workspace</h1>
+          <p className="text-xs text-gray-400">
+            {hasWorkspace ? `Editing ${workspaceId}` : 'Describe the embedded system you want to build.'}
           </p>
         </div>
+        <div className="w-[280px]">
+          <BoardProfileSelector
+            value={boardProfileId}
+            onChange={onBoardProfileChange}
+            disabled={busy || hasWorkspace}
+          />
+        </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="relative mt-8">
-          <div className="absolute inset-0 bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl blur opacity-20 transition-opacity duration-500 hover:opacity-30"></div>
-          <div className="relative bg-[#1e1e1e] border border-gray-700 rounded-2xl shadow-2xl flex flex-col p-2 transition-all duration-300 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500">
+      <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-5">
+        <div className="mx-auto max-w-4xl space-y-4">
+          {messages.length === 0 && (
+            <div className="rounded-lg border border-vscode-border bg-[#252526] p-5">
+              <div className="flex items-start gap-3">
+                <div className="h-9 w-9 shrink-0 rounded bg-vscode-accent/20 flex items-center justify-center text-blue-300">
+                  <Sparkles size={20} />
+                </div>
+                <div className="space-y-2">
+                  <h2 className="text-lg font-semibold text-white">Build ESP32 firmware through conversation</h2>
+                  <p className="text-sm text-gray-400 leading-relaxed">
+                    Start with a complete project idea, then keep refining the same workspace with follow-up requests.
+                    I will preserve orchestration state, explain changes, and only compile when you ask.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {messages.map((message, index) => (
+            <div
+              key={`${message.role}-${message.createdAt || index}`}
+              className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              {message.role !== 'user' && (
+                <div className="h-8 w-8 shrink-0 rounded bg-blue-500/15 flex items-center justify-center text-blue-300">
+                  <Bot size={18} />
+                </div>
+              )}
+              <div
+                className={`max-w-[78%] rounded-lg border px-4 py-3 ${
+                  message.role === 'user'
+                    ? 'bg-vscode-accent text-white border-blue-400/40'
+                    : 'bg-[#252526] text-gray-200 border-vscode-border'
+                }`}
+              >
+                <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                {message.reasoningSummary && (
+                  <div className="mt-3 rounded border border-vscode-border bg-black/20 p-3 text-xs text-gray-300">
+                    <div className="flex items-center gap-2 text-gray-200 font-medium mb-1">
+                      <Lightbulb size={14} />
+                      <span>Reasoning summary</span>
+                    </div>
+                    {message.reasoningSummary}
+                  </div>
+                )}
+                {message.orchestrationDiff && (
+                  <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+                    {message.orchestrationDiff.modules?.added?.map((item) => (
+                      <span key={`added-${item}`} className="rounded border border-green-500/40 px-2 py-1 text-green-300 bg-green-500/10">
+                        Added {item}
+                      </span>
+                    ))}
+                    {message.orchestrationDiff.modules?.removed?.map((item) => (
+                      <span key={`removed-${item}`} className="rounded border border-red-500/40 px-2 py-1 text-red-300 bg-red-500/10">
+                        Removed {item}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {message.suggestions?.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {message.suggestions.map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        onClick={() => setPrompt(suggestion)}
+                        className="rounded border border-gray-600 px-2.5 py-1 text-xs text-gray-300 hover:border-blue-400 hover:text-white hover:bg-blue-500/10"
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {message.role === 'user' && (
+                <div className="h-8 w-8 shrink-0 rounded bg-gray-700 flex items-center justify-center text-gray-200">
+                  <UserRound size={17} />
+                </div>
+              )}
+            </div>
+          ))}
+
+          {busy && (
+            <div className="flex gap-3">
+              <div className="h-8 w-8 shrink-0 rounded bg-blue-500/15 flex items-center justify-center text-blue-300">
+                <Bot size={18} />
+              </div>
+              <div className="rounded-lg border border-vscode-border bg-[#252526] px-4 py-3 text-sm text-gray-300">
+                Updating orchestration state...
+              </div>
+            </div>
+          )}
+          <div ref={scrollRef} />
+        </div>
+      </div>
+
+      <div className="border-t border-vscode-border bg-[#202020] px-5 py-4">
+        <div className="mx-auto max-w-4xl space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => setPrompt(suggestion)}
+                disabled={busy}
+                className="rounded border border-vscode-border px-3 py-1.5 text-xs text-gray-300 hover:bg-vscode-hover hover:text-white disabled:opacity-50"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleSubmit} className="flex items-end gap-3 rounded-lg border border-vscode-border bg-[#1e1e1e] p-3 focus-within:border-vscode-accent">
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="E.g., Create a smoke detector with MQ2 sensor that triggers a buzzer and sends a WiFi alert..."
-              className="w-full bg-transparent text-gray-200 placeholder-gray-500 p-4 min-h-[120px] resize-none focus:outline-none text-lg leading-relaxed"
+              placeholder={hasWorkspace ? 'Ask for an incremental change...' : 'Describe your ESP32 project...'}
+              className="min-h-[52px] max-h-40 flex-1 resize-none bg-transparent text-sm leading-relaxed text-gray-100 placeholder-gray-500 focus:outline-none"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
@@ -46,46 +190,24 @@ const PromptInput = ({ onGenerate, boardProfileId, onBoardProfileChange, isGener
                 }
               }}
             />
-            <div className="px-2 pt-2 border-t border-gray-800">
-              <BoardProfileSelector
-                value={boardProfileId}
-                onChange={onBoardProfileChange}
-                disabled={busy}
-              />
-            </div>
-            <div className="flex justify-between items-center p-2 border-t border-gray-800">
-              <span className="text-xs text-gray-500 pl-2">Press Enter to generate, Shift+Enter for new line</span>
-              <button
-                type="submit"
-                disabled={!prompt.trim() || busy}
-                className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl font-medium transition-all ${
-                  prompt.trim() && !busy
-                    ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-500/30' 
-                    : 'bg-gray-800 text-gray-500 cursor-not-allowed'
-                }`}
-              >
-                <span>{busy ? 'Assembling...' : 'Generate Code'}</span>
-                {busy ? (
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <ArrowRight size={18} />
-                )}
-              </button>
-            </div>
-          </div>
-        </form>
-
-        <div className="flex flex-wrap justify-center gap-3 mt-8">
-          {['Motion triggered relay', 'DHT11 Temp & Humidity monitor', 'WiFi Smart Switch'].map((suggestion) => (
             <button
-              key={suggestion}
-              type="button"
-              onClick={() => setPrompt(suggestion)}
-              className="px-4 py-2 rounded-full border border-gray-700 text-sm text-gray-400 hover:text-gray-200 hover:border-gray-500 hover:bg-gray-800 transition-colors"
+              type="submit"
+              disabled={!prompt.trim() || busy}
+              title={hasWorkspace ? 'Apply workspace update' : 'Create workspace'}
+              className="h-10 w-10 shrink-0 rounded bg-vscode-accent text-white flex items-center justify-center hover:bg-blue-600 disabled:bg-gray-700 disabled:text-gray-500"
             >
-              {suggestion}
+              {busy ? (
+                <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+              ) : (
+                <ArrowUp size={18} />
+              )}
             </button>
-          ))}
+          </form>
+          {orchestrationDiff && (
+            <p className="text-xs text-gray-500">
+              Revision {orchestrationDiff.revision}: {revisionLabel(orchestrationDiff.updateMode)}
+            </p>
+          )}
         </div>
       </div>
     </div>

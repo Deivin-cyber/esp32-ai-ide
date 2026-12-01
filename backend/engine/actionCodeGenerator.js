@@ -214,12 +214,26 @@ class ActionCodeGenerator {
           }
         }
 
+        const clearActions = trigger.actions.map(id => this.graph.nodes.get(id)).filter(node => node?.config.clearWhenFalse);
+        if (clearActions.length) {
+          loop.push('} else {');
+          for (const node of clearActions) {
+            this._generateActionCode({ ...node, config: { ...node.config, targetValue: 'LOW' } })
+              .forEach(line => loop.push(`  ${line}`));
+          }
+        }
         loop.push('}');
       }
       loop.push('');
     }
 
     loop.push('');
+
+    for (const node of this.graph.nodes.values()) {
+      if (node.type === 'action' && node.config.actionType === 'blink' && !node.dependencies?.length) {
+        loop.push(...this._generateActionCode(node));
+      }
+    }
 
     // Timing requirements (from TimingOrchestrator)
     loop.push('// === Timing Requirements ===');

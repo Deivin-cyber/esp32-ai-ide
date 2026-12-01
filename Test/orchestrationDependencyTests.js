@@ -41,6 +41,13 @@ const PROMPTS = [
     requiredModules: ['LED'],
     forbiddenVars: ['gasValue', 'motionState'],
   },
+  {
+    name: 'explicit LED GPIO',
+    prompt: 'Create a project with an LED on GPIO 4',
+    requiredVars: ['LED_PIN = 4;'],
+    requiredModules: ['LED'],
+    expectedLedPin: 4,
+  },
 ];
 
 function assertCanonicalPins(source) {
@@ -83,6 +90,10 @@ async function runTests() {
       const validationOk = !validation || validation.valid;
       const hasCompound =
         !test.requiresCompound || source.includes('ALERT_CONDITION') || source.includes('gasAlarm');
+      const ledPinMatches = test.expectedLedPin === undefined || (
+        result.intentPlan?.gpioAllocations?.LED?.pin === test.expectedLedPin &&
+        result.wiringPlan?.some(row => Number(row.esp32Pin) === test.expectedLedPin)
+      );
 
       const ok =
         missingVars.length === 0 &&
@@ -91,7 +102,8 @@ async function runTests() {
         usesCanonicalBuzzer &&
         symbolValid &&
         validationOk &&
-        hasCompound;
+        hasCompound &&
+        ledPinMatches;
 
       if (ok) {
         console.log(`PASS: ${test.name}`);
@@ -105,6 +117,7 @@ async function runTests() {
         if (!symbolValid) console.log('  symbol issues:', symbolDiag?.referenceValidation);
         if (!validationOk) console.log('  validation issues:', validation?.issues);
         if (!hasCompound) console.log('  missing compound condition');
+        if (!ledPinMatches) console.log('  LED allocation and wiring do not match the requested pin');
         failed++;
       }
     } catch (err) {

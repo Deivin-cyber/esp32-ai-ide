@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { UploadCloud, RefreshCw, Radio, Unplug, Cable } from 'lucide-react';
 import axios from 'axios';
 
-const API_BASE = 'http://localhost:3000/api';
+import { API_BASE } from '../api';
 
 const PHASE_LABELS = {
   connecting: 'Connecting',
@@ -21,6 +21,7 @@ const FlashPanel = ({
   flashPhase,
   flashProgress,
   flashError,
+  onFlashRequestError,
   serialConnected,
   serialPort,
   onReconnectSerial,
@@ -81,12 +82,14 @@ const FlashPanel = ({
       });
 
       if (!res?.data?.success) {
+        onFlashRequestError?.(res?.data?.error || 'Upload request was rejected.');
         setLogs((prev) => prev + `\n> Flash rejected: ${res?.data?.error || 'Unknown error'}`);
         setIsFlashing(false);
       }
     } catch (err) {
       const data = err?.response?.data;
       const msg = data?.error || err?.message || 'Unknown error';
+      onFlashRequestError?.(msg);
       const type = data?.errorType ? ` [${data.errorType}]` : '';
       setLogs((prev) => prev + `\n> Flash request failed${type}: ${msg}`);
       setIsFlashing(false);

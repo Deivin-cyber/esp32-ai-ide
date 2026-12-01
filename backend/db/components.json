@@ -2,6 +2,7 @@
   "components": [
     {
       "id": "MQ2",
+      "wiring": {"variant": "5 V four-pin MQ-2 breakout (VCC, GND, DO, AO left to right with sensor facing you and pins down)", "pins": [{"id": "VCC", "label": "VCC", "anchor": [442, 557], "to": "5V"}, {"id": "GND", "label": "GND", "anchor": [497, 557], "to": "GND"}, {"id": "DO", "label": "DO", "anchor": [553, 557], "unused": true, "description": "Leave open. This project reads the analog output."}, {"id": "AO", "label": "AO", "anchor": [608, 557], "to": "gpio", "note": "Use a voltage divider or analog level shifter between AO and the assigned ADC GPIO. Verify the conditioned voltage before connecting."}]},
       "name": "MQ2 Gas Sensor",
       "type": "input",
       "libraries": [],
@@ -13,6 +14,7 @@
     },
     {
       "id": "DHT11",
+      "wiring": {"variant": "Bare four-pin DHT11", "pins": [{"id": "VDD", "label": "VDD", "anchor": [432, 563], "to": "3V3"}, {"id": "DATA", "label": "DATA", "anchor": [480, 563], "to": "gpio"}, {"id": "NC", "label": "NC", "anchor": [529, 563], "note": "Leave disconnected."}, {"id": "GND", "label": "GND", "anchor": [577, 563], "to": "GND"}], "pullUp": {"from": "DATA", "to": "VDD", "resistor": "10 kΩ"}},
       "name": "DHT11 Temp/Humidity",
       "type": "input",
       "libraries": ["<DHT.h>"],
@@ -24,10 +26,11 @@
     },
     {
       "id": "Buzzer",
+      "wiring": {"variant": "Adafruit 1536 two-lead active piezo buzzer (3–5 V)", "scale": 0.12, "pins": [{"id": "+", "label": "Buzzer +", "anchor": [451, 488], "to": "5V"}, {"id": "-", "label": "Buzzer −", "anchor": [571, 488], "note": "Connect to a low-side driver output. Connect driver ground to ESP32 GND and the driver input to the assigned GPIO."}], "driver": "Use a 3.3 V logic-compatible low-side driver for the buzzer."},
       "name": "Active Buzzer",
       "type": "output",
       "libraries": [],
-      "globalVars": "const int BUZZER_PIN = 26;",
+      "globalVars": "const int BUZZER_PIN = 5;",
       "providedVariables": ["BUZZER_PIN"],
       "setupCode": "  pinMode(BUZZER_PIN, OUTPUT);",
       "loopCode": "  // Buzzer logic depends on inputs\n  // digitalWrite(BUZZER_PIN, HIGH);",
@@ -35,6 +38,7 @@
     },
     {
       "id": "LED",
+      "wiring": {"variant": "Two-lead LED", "scale": 0.13, "pins": [{"id": "A", "label": "Anode (+)", "anchor": [458, 550], "to": "gpio", "resistor": "330 Ω"}, {"id": "K", "label": "Cathode (−)", "anchor": [523, 506], "to": "GND"}]},
       "name": "Standard LED",
       "type": "output",
       "libraries": [],
@@ -46,6 +50,14 @@
     },
     {
       "id": "PIR",
+      "wiring": {
+        "variant": "HC-SR501 PIR (lens facing you, leads down; 5V supply, 3.3V DATA)",
+        "pins": [
+          {"id": "GND", "label": "GND", "anchor": [453, 567], "to": "GND"},
+          {"id": "DATA", "label": "DATA", "anchor": [503, 567], "to": "gpio"},
+          {"id": "VCC", "label": "VCC", "anchor": [551, 567], "to": "5V"}
+        ]
+      },
       "name": "PIR Motion Sensor",
       "type": "input",
       "libraries": [],
@@ -57,6 +69,15 @@
     },
     {
       "id": "Relay",
+      "wiring": {
+        "variant": "DFRobot Gravity DFR0017 V3.1",
+        "schematic": true,
+        "pins": [
+          {"id": "GND", "number": 1, "label": "1 (− / GND)", "anchor": [424, 550], "to": "GND", "description": "Shared ground with ESP32."},
+          {"id": "VCC", "number": 2, "label": "2 (+ / VCC)", "anchor": [516, 550], "to": "5V", "description": "5 V module supply."},
+          {"id": "D", "number": 3, "label": "3 (D / control)", "anchor": [608, 550], "to": "gpio", "description": "Direct 3.3 V logic control. Leave NC, NO and COM open."}
+        ]
+      },
       "name": "Relay Module",
       "type": "output",
       "libraries": [],

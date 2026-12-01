@@ -11,7 +11,7 @@ const Terminal = ({ logs }) => {
 
   return (
     <div className="font-mono text-xs text-green-400 whitespace-pre-wrap leading-relaxed">
-      {logs || 'Terminal ready. Awaiting commands...'}
+      {logs || 'Build output will appear here.'}
       <div ref={terminalEndRef} />
     </div>
   );

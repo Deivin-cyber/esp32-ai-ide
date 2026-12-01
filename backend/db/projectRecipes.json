@@ -1,0 +1,5 @@
+[
+  {"id":"motion-alarm","name":"Motion alarm","phrases":["motion alarm","motion activated alarm","motion activated buzzer","buzzer when motion is detected"],"componentIds":["PIR","Buzzer"],"behavior":{"kind":"motion-alarm"}},
+  {"id":"blinking-led","name":"Blinking LED","phrases":["blinking led","blink led","blink an led","blink the led","led blink","flash led","toggle led"],"componentIds":["LED"],"behavior":{"kind":"blink","intervalMs":500,"minMs":100,"maxMs":60000}},
+  {"id":"temperature-monitor","name":"Temperature monitor","phrases":["temperature monitor","monitor temperature","monitor the temperature","read dht11","dht11 temperature","temperature and humidity"],"componentIds":["DHT11"],"behavior":{"kind":"serial-monitor"}}
+]

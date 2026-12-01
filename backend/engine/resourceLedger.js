@@ -40,13 +40,17 @@ class ResourceLedger {
 
     const allocations = {};
 
-    for (const componentId of componentIds) {
+    const orderedIds = options.useBoardDefaults
+      ? [...componentIds.filter(id => options.pinAssignments?.[id] !== undefined), ...componentIds.filter(id => options.pinAssignments?.[id] === undefined)]
+      : componentIds;
+    for (const componentId of orderedIds) {
       const component = this.componentsDb.components.find((c) => c.id === componentId);
       if (!component) continue;
 
       let pin = options.pinAssignments?.[componentId];
-      if (pin === undefined) {
+      if (pin === undefined && !options.useBoardDefaults) {
         pin = this.extractPinFromComponent(component);
+        if (profile.availablePins && !profile.availablePins.includes(pin)) pin = undefined;
       }
 
       const context = {
@@ -192,8 +196,13 @@ class ResourceLedger {
   autoAssignPin(componentId, type, context = {}) {
     const profile = this.boardProfile;
     const safePins = profile.getSafeAutoAssignPins(type);
+    const eligiblePins = safePins.filter(pin => !profile.validatePinUsage(pin, type, context).errors.length);
+    const preferredPins = eligiblePins.filter(pin => {
+      const validation = profile.validatePinUsage(pin, type, context);
+      return !validation.errors.length && !validation.warnings.length;
+    });
 
-    for (const pin of safePins) {
+    for (const pin of new Set([...preferredPins, ...eligiblePins])) {
       if (!this.allocations.has(pin)) {
         const allocation = this.allocatePin(componentId, pin, type, context);
         if (allocation) return allocation;

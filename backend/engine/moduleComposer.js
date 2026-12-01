@@ -51,6 +51,7 @@ class ModuleComposer {
       const allocation = gpioAllocations[moduleId];
       if (allocation && globalVarsStr) {
         globalVarsStr = globalVarsStr.replace(/PIN\s*=\s*\d+/g, `PIN = ${allocation.pin}`);
+        globalVarsStr = globalVarsStr.replace(/(#define[ \t]+\w*PIN[ \t]+)\d+\b/g, (_, declaration) => declaration + allocation.pin);
       }
       if (globalVarsStr) globals.push(`// --- ${comp.name} (${moduleId}) ---`, globalVarsStr);
 
